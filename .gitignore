@@ -1,0 +1,19 @@
+.research/
+Slate-v*/
+Panel/
+Control Center*/
+preview/
+GitHub/
+*.zip
+*.exe
+*.dll
+*.sys
+*.bin
+*.msi
+*.log
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+.env
+

@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"><style>/*CSS*/</style></head>
+<body><aside><div class="logo"><svg width="31" height="30" viewBox="0 0 31 30"><path fill="#79dfc4" d="M2 16 10 2h19l-4 7H14l-4 7z"/><path fill="#a8c6fc" d="M29 14 21 28H2l4-7h11l4-7z"/></svg>Slate</div><nav></nav><footer></footer></aside>
+<main><header><h1>设备概览</h1></header><div id="warning"></div><article><small>正在读取硬件…</small></article></main>
+<dialog id="confirmBox" aria-labelledby="questionTitle" aria-describedby="questionCopy">
+<div class="questionBody"><div class="questionLabel" id="questionLabel"></div>
+<h2 id="questionTitle"></h2><p id="questionCopy"></p><small id="questionStatus" role="status"></small></div>
+<div class="questionActions"><button id="reject" autofocus onclick="answerQuestion(false)">取消</button><button id="accept" class="primary" onclick="answerQuestion(true)">确认</button></div>
+</dialog>
+<div id="toast" role="status"></div><script>window.errors=[];window.onerror=(m,s,l)=>window.errors.push(m+' '+l);/*JS*/</script></body></html>
