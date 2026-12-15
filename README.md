@@ -116,3 +116,7 @@ MCP 客户端选择 stdio，命令填写 python，参数填写设置中复制的
 请先阅读 [架构与硬件边界](ARCHITECTURE.md) 和 [第三方依赖及许可](THIRD_PARTY.md)。报告兼容性问题时附上机型、BIOS、操作步骤和完整错误提示，移除序列号、用户路径等个人信息。
 
 感谢 [buglyz/ecc](https://github.com/buglyz/ecc) 和 [ShanyJin/ECC-Fan-control](https://github.com/ShanyJin/ECC-Fan-control) 提供的风扇控制参考。
+
+## 开源许可
+
+Slate 原创代码采用 [MIT 许可证](LICENSE)，允许商用、修改和再分发。分发时请保留版权及许可声明。第三方组件遵循[各自的许可](THIRD_PARTY.md)。

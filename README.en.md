@@ -112,3 +112,7 @@ Read the [architecture notes in Chinese](ARCHITECTURE.md) and [third-party notic
 
 Thanks to [buglyz/ecc](https://github.com/buglyz/ecc) and [ShanyJin/ECC-Fan-control](https://github.com/ShanyJin/ECC-Fan-control) for the fan control references.
 
+
+## License
+
+Slate’s original code is available under the [MIT License](LICENSE). Commercial use, modification and redistribution are permitted. Retain the copyright and license notices. [Third-party terms](THIRD_PARTY.md) apply separately.
