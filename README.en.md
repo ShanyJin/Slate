@@ -1,6 +1,6 @@
 # Slate
 
-[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.0.md)
+[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.1.md)
 
 Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures and fan speeds, edit two fan curves, save CPU power profiles, and share live readings with local tools over a read-only MCP interface.
 
@@ -8,7 +8,7 @@ Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures
 
 ![Slate overview in English](docs/images/overview-en.png)
 
-**Version 0.7.0 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
+**Version 0.7.1 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
 
 ## Compatibility
 
@@ -44,13 +44,13 @@ The mode dialog shows the current mode, fan control and CPU limits. Take as long
 | Monitoring | Check temperatures, frequencies, power, memory, VRAM and EC telemetry. A dash indicates missing data. |
 | Performance | Manage PL1 and PL2, reveal processor scheduling options and open Windows power settings. |
 | Fan control | Compare temperature and RPM charts and edit individual or weighted curves. |
-| Graphics | Switch between hybrid, discrete and integrated graphics. Save work first, disconnect external displays when prompted and restart manually. |
+| Graphics | Switch between hybrid, discrete and integrated graphics. Save work first, disconnect external displays when prompted and choose whether to restart now or later. |
 | Battery | Inspect capacity, health and charge rate. Low battery alerts appear only on battery power. |
 | Settings | Change language, theme, startup page, chart history, sign-in behavior and sharing. |
 
 ### Launch at sign-in
 
-Choose **Settings → Launch at sign-in** and select **Open dashboard** or **Tray only**. The first manual launch on supported hardware offers tray startup. Confirm to register the Windows task. Startup occurs when the current user signs in after a cold boot, restart or sign-out. In tray mode, double-click the icon or launch Slate.exe again. Startup does not apply CPU profiles or enable sharing.
+Choose **Settings → Launch at sign-in** and select **Open dashboard** or **Tray only**. The first manual launch on supported hardware offers tray startup. Confirm to register the Windows task. Startup occurs about ten seconds after sign-in. Confirm the task update on upgrade. Settings lets you restore the tray icon or open Windows taskbar settings. In tray mode, double-click the icon or launch Slate.exe again. Startup does not apply CPU profiles or enable sharing.
 
 **Fan control at sign-in is on by default** and requires launch at sign-in. Select the built-in curves or a saved independent or weighted profile. Deleting the selected profile or changing both channels to EC auto disables this option. Starting on battery skips control for that session, even if you plug in later.
 
@@ -108,7 +108,7 @@ Use Windows 11 x64, PowerShell 7 and the 64-bit C# compiler included with .NET F
 ./tests/run.ps1 -UI
 ```
 
-Output goes to `Slate-v0.7.0`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
+Output goes to `Slate-v0.7.1`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
 
 ## Contributing
 

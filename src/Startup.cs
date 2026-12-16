@@ -24,6 +24,8 @@ static class Startup {
         task.Principal.RunLevel=1;
         dynamic trigger=task.Triggers.Create(9);
         trigger.UserId=User;
+        trigger.Delay="PT10S";
+        task.Settings.StartWhenAvailable=true;
         task.Settings.DisallowStartIfOnBatteries=false;
         task.Settings.StopIfGoingOnBatteries=false;
         task.Settings.ExecutionTimeLimit="PT0S";
@@ -45,11 +47,17 @@ static class Startup {
         Machine.Require(task.Definition.RegistrationInfo.Source==Tag,Locale.T("同名任务不属于 Slate，无法修改","A task with this name already exists and is not managed by Slate."));
         return task;
     }
+    public static int ExistingMode(){
+        dynamic service=Connect(),task=Find(service.GetFolder(@"\"));
+        if(task!=null&&task.Definition.Actions.Count==1&&task.Definition.Actions[1].Arguments=="--logon")return 1;
+        return 2;
+    }
     public static int Read(){
         dynamic service=Connect(),task=Find(service.GetFolder(@"\"));
         if(task==null)return 0;
         dynamic def=task.Definition;
         if(!task.Enabled||def.Actions.Count!=1||def.Triggers.Count!=1||!def.Triggers[1].Enabled)return 3;
+        if(def.Triggers[1].Type!=9||def.Triggers[1].Delay!="PT10S"||def.Principal.RunLevel!=1||def.Principal.LogonType!=3)return 3;
         dynamic action=def.Actions[1];
         if(!String.Equals((string)action.Path,Exe,StringComparison.OrdinalIgnoreCase))return 3;
         return action.Arguments=="--tray"?2:action.Arguments=="--logon"?1:3;

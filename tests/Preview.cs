@@ -42,6 +42,18 @@ partial class Slate {
             var cancelled=await web.CoreWebView2.ExecuteScriptAsync("!$('confirmBox').open&&$('toast').innerText==='测试已取消'");
             File.AppendAllText("smoke.log","dialog "+waiting+" "+accepted+" "+cancelled+Environment.NewLine);
             await web.CoreWebView2.ExecuteScriptAsync("$('toast').style.display='none'");
+            await web.CoreWebView2.ExecuteScriptAsync("show('display');send('testRestart',{n:2,ac:false})");
+            await Task.Delay(550);
+            using(var fs=File.Create("restart.png"))await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+            var later=await web.CoreWebView2.ExecuteScriptAsync("(()=>{const ok=$('confirmBox').open&&$('reject').innerText==='稍后重启'&&$('questionCopy').innerText.includes('不能确认');$('reject').click();return ok})()");
+            await Task.Delay(300);
+            await web.CoreWebView2.ExecuteScriptAsync("send('testRestart',{n:1,ac:true})");
+            await Task.Delay(500);
+            await web.CoreWebView2.ExecuteScriptAsync("$('accept').click()");
+            await Task.Delay(400);
+            var now=await web.CoreWebView2.ExecuteScriptAsync("$('toast').innerText==='Restart simulated'");
+            File.AppendAllText("smoke.log","restart "+later+" "+now+Environment.NewLine);
+            await web.CoreWebView2.ExecuteScriptAsync("$('toast').style.display='none'");
             foreach(string page in new[]{"home","fan","power","monitor","battery","display","settings"}){
                 await web.CoreWebView2.ExecuteScriptAsync("show('"+page+"')");
                 await Task.Delay(260);
@@ -129,6 +141,16 @@ partial class Slate {
                     File.AppendAllText("smoke.log","editor "+check+Environment.NewLine);
                     await Task.Delay(250);
                     using(var fs=File.Create("linked.png"))await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+                }
+                if(page=="display"){
+                    var route=await web.CoreWebView2.ExecuteScriptAsync(@"(()=>{
+                        const old=d;
+                        d={...d,display:2,boot:2,verifiedDisplay:2,primaryAdapter:'test-gpu'};
+                        update();
+                        const ok=article.innerText.includes(L('均已匹配','settings verified'))&&article.innerText.includes('test-gpu');
+                        d=old;update();return ok;
+                    })()");
+                    if(route!="true")throw new Exception("Display feedback missing");
                 }
                 if(page=="battery"){
                     var batteryCheck=await web.CoreWebView2.ExecuteScriptAsync(@"(()=>{

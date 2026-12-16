@@ -52,7 +52,7 @@ partial class Backend:ApplicationContext {
         menu.Action(()=>Locale.T("停止共享","Stop sharing"),"\uE72D",(s,e)=>{sharing=false;Share.Latest=null;});
         menu.Items.Add(new ToolStripSeparator());
         menu.Action(()=>Locale.T("恢复功耗、释放风扇并退出 Slate","Restore limits, release fans and exit"),"\uE7E8",(s,e)=>Shutdown(true));
-        tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>ShowWindow();tray.Visible=!test;
+        tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>ShowWindow();if(!test)WatchTray();
         Microsoft.Win32.SystemEvents.PowerModeChanged+=PowerChanged;
         Microsoft.Win32.SystemEvents.SessionEnding+=(s,e)=>StopForSleep();
         Post(Start);
@@ -142,6 +142,7 @@ partial class Backend:ApplicationContext {
     }
     void ShowWindow(){
         if(closing)return;
+        if(windows>0&&!tray.Visible)RefreshTray();
         if(ui!=null&&!ui.HasExited){Send(new{activate=true});return;}
         CancelQuestion();ready=false;windows++;
         var p=new Process{StartInfo=new ProcessStartInfo(Application.ExecutablePath,smoke?"--test-ui":"--ui"){
@@ -177,7 +178,7 @@ partial class Backend:ApplicationContext {
         try{await Task.Run(()=>{try{Fan.Stop();}finally{Gpu.Close();if(restore&&!smoke)Power.RestoreOwned();}});}
         catch(Exception e){if(!smoke)MessageBox.Show(e.Message,"Slate");}
         finally{
-            listener.Unregister(null);raise.Dispose();tray.Visible=false;var icon=tray.Icon;tray.Dispose();icon.Dispose();menu.Dispose();
+            trayWatch.Stop();trayWatch.Dispose();listener.Unregister(null);raise.Dispose();tray.Visible=false;var icon=tray.Icon;tray.Dispose();icon.Dispose();menu.Dispose();
             dispatch.Dispose();gate.Release();ExitThread();
         }
     }

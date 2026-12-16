@@ -10,7 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Data = System.Collections.Generic.Dictionary<string,object>;
 
-static class Machine {
+static partial class Machine {
     public static bool Admin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     static readonly Data info = new Data();
     public static bool Known,Compatible;
@@ -62,6 +62,9 @@ static class Machine {
         info["pawn"]=File.Exists(Pawn.Lib);
         info["plans"]=schemes.Select(s=>Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\"+s)!=null).ToArray();
         if(Known) Try(()=>Power.Open(info));
+#if !TEST_BUILD
+        if(Known)Try(LoadDisplayRequest);
+#endif
     }
     // RW_GMWMI accepts a 32-byte request, then returns a different buffer.
     // 0xFA00 selects telemetry. Only the two explicit actions below use 0xFB00.
@@ -76,6 +79,13 @@ static class Machine {
             bool sent=false;
             Each("* FROM RW_GMWMI",o=>{if(!sent){o["BufferBytes"]=b;o.Put();sent=true;}},true);
             Require(sent,Locale.T("未找到 RW_GMWMI","RW_GMWMI unavailable"));
+            // Once Put has succeeded, never undo a queued MUX write on a stale response.
+            if(sub==515&&value.HasValue){
+                // Complete the OEM exchange without issuing another command.
+                byte[] reply=null;
+                Try(()=>Each("* FROM RW_GMWMI",o=>{if(reply==null)reply=(byte[])o["BufferBytes"];},true));
+                return reply;
+            }
             byte[] res=null;Each("* FROM RW_GMWMI",o=>{if(res==null)res=(byte[])o["BufferBytes"];},true);
             Require(res!=null&&res.Length==32,Locale.T("固件返回长度错误","Invalid firmware response length"));
             if(!value.HasValue){
@@ -122,24 +132,6 @@ static class Machine {
     }
     static void Device(string id,bool disable){
         Run("pnputil.exe",(disable?"/disable-device ":"/enable-device ")+"\""+id+"\"");Thread.Sleep(1000);
-    }
-    public static void Display(int n){
-        Require(Known&&Admin&&n>=1&&n<=3&&AC&&!(bool)info["dds"],Locale.T("需要管理员、接入电源及匹配的显卡接口","Requires admin rights, AC and a supported graphics interface"));
-        var b=Query(515);int prev=Word(b,1);
-        Require(prev>=1&&prev<=3&&prev!=n,Locale.T("当前模式无效或已选中","Invalid or current mode"));
-        if(n==3) Require(prev==1&&Word(b,2)==0&&Word(b,3)==1,Locale.T("请拔掉外接显示器并在混合模式重启后操作","Disconnect external displays and restart in Hybrid mode first"));
-        bool change=n==3||prev==3;
-        if(change)Require(Card!=null&&Framework!=null,Locale.T("显卡或 NVIDIA 平台设备未匹配，已阻止切换","GPU or NVIDIA platform device not matched. Switch blocked."));
-        Gpu.Close();
-        try {
-            if(change){Device(Card,n==3);Device(Framework,n==3);}
-            Transfer(515,n);Thread.Sleep(500);
-            Require(Word(Query(515),1)==n,Locale.T("显示模式回读不符，请检查设备管理器","Display verification failed. Check Device Manager."));
-        }catch{
-            Try(()=>Transfer(515,prev));
-            if(change){Try(()=>Device(Card,false));Try(()=>Device(Framework,false));}
-            throw;
-        }
     }
     static void Run(string file,string args){
         using(var p=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,file),args){CreateNoWindow=true,UseShellExecute=false})){
@@ -216,7 +208,7 @@ static class Machine {
                 if(d.ContainsKey("ct")){d["cr"]=Word(b,3)&65535;d["gr"]=Word(b,4)&65535;d["brightnessCode"]=Word(b,5);}
                 if(Sku==52||Sku==53){var sys=Query(519);d["st"]=Word(sys,1);d["sr"]=Word(sys,2);}
             });
-            Try(()=>{var b=Query(515); d["display"]=Word(b,1);d["hdmi"]=Word(b,2);d["boot"]=Word(b,3);});
+            Try(()=>{var b=Query(515); d["display"]=Word(b,1);d["hdmi"]=Word(b,2);d["boot"]=Word(b,3);ReportDisplay(d,Word(b,1),Word(b,3));});
             if(Version>=262)Try(()=>d["mode"]=Word(Query(768),1));
         }
         if(!d.ContainsKey("display")||(int)d["display"]!=3)Try(()=>Gpu.Sample(d));

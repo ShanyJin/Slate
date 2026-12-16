@@ -19,7 +19,7 @@ function syncStartup(value,msg){
  if($("startupMode")){
   $("startupMode").value=String(value)
   $("startupMode").disabled=value<0
-  $("startupNote").innerText=value<0?msg:value===0?L("开机启动已关闭，登录接管不会运行。","Launch at sign-in is off. Automatic fan control will not run."):value===3?L("检测到旧路径或任务异常，请重新选择启动方式。","The task or path has changed. Select a startup option again."):L("冷开机或重启后，当前用户登录时启动。仅托盘模式可双击图标打开。","Starts when you sign in. Double-click the tray icon to open Slate.")
+  $("startupNote").innerText=value<0?msg:value===0?L("开机启动已关闭，登录接管不会运行。","Launch at sign-in is off. Automatic fan control will not run."):value===3?L("检测到旧路径或任务异常，请重新选择启动方式。","The task or path has changed. Select a startup option again."):L("登录约 10 秒后启动。仅托盘模式可双击图标打开。","Starts about 10 seconds after sign-in. Double-click the tray icon to open Slate.")
  }
  if(msg)toast(msg)
 }
@@ -31,6 +31,7 @@ function setupPage(){
  ${row(L("面板主题","Theme"),choice("theme",[["dark",L("深色","Dark")],["light",L("亮色","Light")],["system",L("跟随 Windows","Use Windows setting")]]),"e790")}
  ${row(L("开机启动","Launch at sign-in"),`<select id="startupMode" disabled aria-label="${L("开机启动","Launch at sign-in")}" onchange="this.disabled=true;send('setStartup',{n:+this.value})">
  <option value="-1" disabled>${L("暂不可用","Unavailable")}</option><option value="0">${L("关闭","Off")}</option><option value="1">${L("登录后打开面板","Open dashboard")}</option><option value="2">${L("登录后仅驻留托盘","Tray only")}</option><option value="3" disabled>${L("需要更新","Update required")}</option></select>`,"e7e8")}
+ <div class="item"><small>${L("托盘图标可能在隐藏区。可在 Windows「其他系统托盘图标」中打开 Slate。","Check the hidden icons menu or enable Slate under Other system tray icons.")}</small><span></span>${button(L("恢复托盘图标","Restore tray icon"),"send('refreshTray')",true,"")}${button(L("任务栏设置","Taskbar settings"),"send('traySettings')",true,"")}</div>
  <small id="startupNote">${L("登录后可自动打开面板或仅驻留托盘。","Open the dashboard or start in the tray at sign-in.")}</small>
  ${row(L("打开面板时显示","Startup page"),choice("start",Object.entries(pages).filter(([k])=>k!=="settings").map(([k,v])=>[k,v[0]])),"e80f")}
  ${row(L("风扇历史图时间范围","Chart history"),choice("span",[["60",L("60 秒","60 s")],["30",L("30 秒","30 s")],["15",L("15 秒","15 s")]]),"e9d9")}</section>

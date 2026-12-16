@@ -10,6 +10,21 @@ class Checks {
         throw new Exception("invalid operation was not blocked");
     }
     static void Main(){
+        Assert(Machine.NeedsReboot(1,2)&&Machine.NeedsReboot(2,1)&&Machine.NeedsReboot(3,2));
+        Assert(!Machine.NeedsReboot(1,3)&&!Machine.NeedsReboot(3,1));
+        Assert(Machine.CanSelect(1,1,0,3,true)&&!Machine.CanSelect(1,1,1,3,true));
+        Assert(!Machine.CanSelect(2,2,0,3,true)&&!Machine.CanSelect(1,2,0,3,true));
+        Assert(Machine.CanSelect(3,3,0,1,true)&&!Machine.CanSelect(3,3,0,1,false));
+        Assert(!Machine.CanSelect(1,0,0,2,true)&&!Machine.CanSelect(1,1,0,1,true));
+        int reads=0,elapsed=0;
+        Assert(!Machine.ReadBack(2,true,t=>elapsed+=t,()=>{reads++;return 1;}));
+        Assert(reads==1&&elapsed==3000);
+        Assert(!Machine.ReadBack(2,true,t=>{},()=>{throw new InvalidOperationException();}));
+        reads=0;elapsed=0;
+        Assert(Machine.ReadBack(3,false,t=>elapsed+=t,()=>++reads<3?1:3));
+        Assert(elapsed==1500&&reads==3);
+        Assert(Machine.BootVerified(2,2,2)&&!Machine.BootVerified(2,2,1)&&!Machine.BootVerified(2,1,2));
+        Console.WriteLine("PASS: SKU 48 display routes, reboot paths and HDMI guards");
         var boot=LoginFans.Default();boot.Validate();
         Assert(boot.Enabled&&boot.Cpu[1]==35&&boot.Gpu[5]==45);
         var snapshot=new System.Collections.Generic.Dictionary<string,object>{{"ct",42},{"gt",37},{"pawn",true}};
@@ -25,6 +40,7 @@ class Checks {
         object scheduler=Startup.Connect();
         foreach(int mode in new[]{1,2}){
             dynamic def=Startup.Definition(scheduler,mode);
+            Assert(def.Triggers[1].Delay=="PT10S"&&def.Settings.StartWhenAvailable);
             Assert(def.Actions.Count==1&&def.Actions[1].Arguments==(mode==1?"--logon":"--tray"));
             Assert(def.Triggers[1].Type==9&&def.Triggers[1].UserId==def.Principal.UserId);
             Assert(def.Principal.RunLevel==1&&def.Principal.LogonType==3);

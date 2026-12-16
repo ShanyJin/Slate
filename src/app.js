@@ -102,8 +102,12 @@ function save(keys){
 
 function display(){
  return `<section>${title(L("显示路径","Display routing"),`<small>${L("开机模式","Boot mode")}　${displays[d.boot]||"—"}</small>`)}
- <p>${L("保存工作后切换，按提示手动重启。仅核显模式会停用独显和 NVIDIA 平台设备。","Save your work before switching and restart when prompted. Integrated mode disables the discrete GPU and NVIDIA platform device.")}</p>
- ${[1,2,3].map(n=>`<div class="item">${ico(["","e8b0","e7f4","e950"][n])}<div><h2>${displays[n]}</h2><small>${["",L("由 Windows 和应用选择渲染设备","Windows and apps select the GPU"),L("由独立显卡直接驱动屏幕","The discrete GPU drives the display directly"),L("需拔掉外接显示器，从混合模式进入","Disconnect external displays and switch from Hybrid")][n]}</small></div><span></span>${d.display===n?L('<b class="mint">当前设置</b>',"<b class=\"mint\">Current</b>"):button(L("切换","Switch"),`send('display',{n:${n}})`,d.admin&&d.known&&d.ac&&!d.dds&&!!d.display&&(n!==3||d.hdmi===0&&d.display===1&&d.boot===1&&d.devices)&&(d.display!==3||d.devices))}</div>`).join("")}</section>
+ <p>${L("开机模式是本次启动使用的路径。固件设置可能要重启后才生效。仅核显会停用独显和 NVIDIA 平台设备。","Boot mode shows the route at startup. A new selection may require a restart. Integrated mode disables the discrete GPU and NVIDIA platform device.")}</p>
+ ${row(L("Windows 主屏输出","Windows primary display"),esc(d.primaryAdapter))}
+ ${d.verifiedDisplay?note(L("重启后固件设置与开机模式均已匹配 · ","Boot and firmware settings verified · ")+displays[d.verifiedDisplay]):""}
+ ${d.failedDisplay?note(L("重启后未检测到目标模式，请核对固件和原厂设置。目标为 ","The selected or boot mode differs from your request. Check the OEM settings. Requested ")+displays[d.failedDisplay]):""}
+ ${d.requestedDisplay?`<div class="item"><small>${d.requestedDisplay===d.display?L("已提交，重启后核对","Selected. Check after restart"):L("已发送，尚未确认","Sent, not yet verified")} · ${displays[d.requestedDisplay]}</small><span></span>${button(L("重启选项","Restart options"),"send('restartDisplay',{n:d.requestedDisplay})",true,"")}</div>`:""}
+ ${[1,2,3].map(n=>`<div class="item">${ico(["","e8b0","e7f4","e950"][n])}<div><h2>${displays[n]}</h2><small>${["",L("由 Windows 和应用选择渲染设备","Windows and apps select the GPU"),L("由独立显卡直接驱动屏幕","The discrete GPU drives the display directly"),L("需拔掉外接显示器，从混合模式进入","Disconnect external displays and switch from Hybrid")][n]}</small></div><span></span>${d.display===n?L('<b class="mint">固件设置</b>','<b class="mint">Selected</b>'):button(L("切换","Switch"),`send('display',{n:${n}})`,d.admin&&d.known&&d.ac&&d.dds===false&&!!displays[d.boot]&&d.boot>0&&[1,2,3].includes(d.display)&&d.requestedDisplay!==n&&(n!==3||d.hdmi===0&&d.display===1&&d.boot!==2&&d.devices)&&(d.display!==3||d.devices))}</div>`).join("")}</section>
  <section>${title(L("切换条件","Requirements"))}${row(L("管理员权限","Administrator"),d.admin?L("已获得","Granted"):L("请右键以管理员身份运行","Run as administrator"))}${row(L("电源","AC power"),d.ac?L("已连接","Connected"):L("请连接适配器","Connect the AC adapter"))}${row(L("HDMI 标志","HDMI flag"),d.hdmi===1?L("固件检测到外接显示 · 禁止切至仅核显","External display detected. Integrated mode unavailable."):fmt(d.hdmi))}${row(L("原厂设备 ID","OEM device ID"),d.devices?L("匹配","Matched"):L("未匹配或设备已停用","Unavailable or disabled"))}${row(L("固件支持","Firmware"),d.known&&!d.dds?L("已匹配 G15 24 DQ121","G15 24 DQ121 matched"):L("只读","Read only"))}</section>`
 }
 function battery(){
@@ -142,8 +146,15 @@ function showQuestion(m){
  const titles={fan:L("应用风扇设置？","Apply fan settings?"),cpu:L("应用 CPU 功耗方案？","Apply CPU limits?"),undo:L("恢复 CPU 功耗原值？","Restore CPU limits?"),display:L("切换显卡输出？","Switch graphics mode?"),recoverFan:L("恢复 EC 自动控制？","Return fan control to the EC?"),startup:L("启用开机启动？","Launch at sign-in?")}
  $("questionLabel").innerHTML=ico(mode?["e945","e7fc","e8be"][m.target]:"e946")+(mode?L("运行模式","Operating mode"):L("Slate · 操作确认","Slate · Confirm action"))
  $("questionTitle").innerText=mode?L("切换到「","Switch to ")+modes[m.target]+L("」模式？"," mode?"):titles[m.kind]||L("确认操作？","Confirm action?")
+ if(m.kind==="display")$("questionTitle").innerText=L("切换到","Switch to ")+displays[m.target]+L("？","?")
  $("questionCopy").innerText=m.prompt
  $("accept").innerText=mode?L("确认切换","Switch mode"):L("确认","Confirm")
+ $("reject").innerText=L("取消","Cancel")
+ if(m.kind==="restartDisplay"){
+  $("questionTitle").innerText=displays[m.target]+L(" · 现在重启电脑？"," · Restart Windows?")
+  $("reject").innerText=L("稍后重启","Later")
+  $("accept").innerText=L("立即重启","Restart now")
+ }
  syncQuestion()
  $("confirmBox").showModal()
 }
@@ -169,8 +180,9 @@ chrome.webview.addEventListener("message",({data:m})=>{
  if(m.ok||m.error)return toast(m.ok||m.error)
  let first=!d.utc;d=m.data;hist=m.history.map(x=>({...x,tc:x.tc||null,tg:x.tg||null}));if(first&&d.fan)decodeLanes()
  if(first)show(page);else update()
- if(first&&d.admin&&d.known&&cfg.bootFans&&!cfg.offeredLoginFans){
-  cfg.offeredLoginFans=true;persist();send("offerStartup")
+ if(first&&d.admin&&d.known&&((cfg.bootFans&&!cfg.offeredLoginFans)||!cfg.checkedTray071)){
+  const fresh=cfg.bootFans&&!cfg.offeredLoginFans
+  cfg.checkedTray071=true;cfg.offeredLoginFans=true;persist();send("offerStartup",{ac:!!fresh})
  }
  syncQuestion()
 })
