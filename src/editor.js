@@ -202,7 +202,7 @@ function saveFan(){
  const data=fanSnapshot()
  cfg.fanProfiles=[{name,...data},...others]
  Object.assign(cfg,data,{lastFan:name})
- persist();$("fanProfiles").innerHTML=fanChoices();selectFan()
+ if(cfg.bootProfile===name)syncLoginPlan();else persist();$("fanProfiles").innerHTML=fanChoices();selectFan()
  toast(L("风扇方案已保存，接管状态不变","Profile saved. Fan control unchanged."))
 }
 function takeover(){

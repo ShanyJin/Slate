@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 ./build.ps1
 New-Item -ItemType Directory -Force .research/test | Out-Null
-Copy-Item Slate-v0.6.0/* .research/test
+Copy-Item -Recurse -Force Slate-v0.7.0/* .research/test
 $csc = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /define:TEST_BUILD /target:winexe /codepage:65001 /out:.research\test\Slate.Read.exe /platform:x64 src\Share.cs
 if ($LASTEXITCODE) { throw "Reader compilation failed" }
@@ -32,6 +32,8 @@ if ($UI) {
         $lines -notcontains 'tray sampled without window' -or
         $lines -notcontains 'dialog [true,true,true] true true' -or
         $lines -notcontains 'languages [true,true,true,true]' -or
+        $lines -notcontains 'battery [true,true]' -or
+        $lines -notcontains 'boot [true,true,true]' -or
         $lines -notcontains 'compatibility true' -or
         $lines -notcontains 'profiles [true,true,true,true,true,true,true]' -or
         $lines -notcontains 'startup [true,true,true]' -or

@@ -30,10 +30,10 @@ const fields=(id,name,v,min,max)=>`<label>${name}<input id="${id}" type="number"
 const num=id=>Number($(id).value)
 function send(op,o={}){chrome.webview.postMessage({op,...o})}
 let d={},page="home",hist=[],toastId,ecRead,settings=JSON.parse(localStorage.getItem("settings")||"{}")
-let cfg={theme:"dark",start:"home",span:"60",cpu:90,gpu:84,low:20,high:80,curves:[[35,40,55,70,90,100],[35,45,60,75,95,100]],...settings}
+let cfg={theme:"dark",start:"home",span:"60",cpu:90,gpu:84,low:20,bootFans:true,bootProfile:"",curves:[[35,40,55,70,90,100],[35,45,60,75,95,100]],...settings}
 cfg.profiles=migrateProfiles(cfg.profiles)
 if(cfg.start==="api")cfg.start="settings"
-delete cfg.daily;delete cfg.peak
+delete cfg.high;delete cfg.daily;delete cfg.peak
 function persist(){localStorage.setItem("settings",JSON.stringify(cfg))}
 function toast(msg){$("toast").innerText=msg;$("toast").style.display="block";clearTimeout(toastId);toastId=setTimeout(()=>$("toast").style.display="none",5000)}
 function show(id){
@@ -95,7 +95,6 @@ function liveRows(){
 function monitor(){return `<div id="live" style="display:contents"></div><section><h2>${L("温度提醒","Temperature alerts")}</h2><p>${L("仅在面板内提醒。未开放温度墙写入，达到提醒值不代表硬件已降频。","Alerts appear in Slate only. They do not change thermal limits or indicate confirmed throttling.")}</p><div class="fields">${fields("cpu","CPU · °C",cfg.cpu,50,100)}${fields("gpu","GPU · °C",cfg.gpu,50,90)}</div>${button(L("保存提醒","Save alerts"),"save(['cpu','gpu'])")}</section>`}
 function save(keys){
  if(!keys.every(k=>$(k).value&&$(k).checkValidity()))return toast(L("请检查输入范围","Check the input ranges"))
- if(keys[0]==="low"&&num("low")>=num("high"))return toast(L("低电量应小于高电量","The low threshold must be below the high threshold"))
  for(let k of keys)cfg[k]=num(k)
  persist();toast(L("已保存至本机","Saved locally"))
 }
@@ -108,9 +107,9 @@ function display(){
  <section>${title(L("切换条件","Requirements"))}${row(L("管理员权限","Administrator"),d.admin?L("已获得","Granted"):L("请右键以管理员身份运行","Run as administrator"))}${row(L("电源","AC power"),d.ac?L("已连接","Connected"):L("请连接适配器","Connect the AC adapter"))}${row(L("HDMI 标志","HDMI flag"),d.hdmi===1?L("固件检测到外接显示 · 禁止切至仅核显","External display detected. Integrated mode unavailable."):fmt(d.hdmi))}${row(L("原厂设备 ID","OEM device ID"),d.devices?L("匹配","Matched"):L("未匹配或设备已停用","Unavailable or disabled"))}${row(L("固件支持","Firmware"),d.known&&!d.dds?L("已匹配 G15 24 DQ121","G15 24 DQ121 matched"):L("只读","Read only"))}</section>`
 }
 function battery(){
- return `<section id="bat"></section><section><h2>${L("充放电提醒","Charge alerts")}</h2><p>${L("窗口打开时，接电达到上限或离电低于下限会出现提醒。固件没有已确认的充电截止命令，提醒不会切断充电。","While the window is open, Slate alerts you at the upper threshold on AC or below the lower threshold on battery. Alerts cannot stop charging.")}</p>
- <div class="fields">${fields("low",L("低电量 %","Low battery %"),cfg.low,5,60)}${fields("high",L("接电提醒 %","Plugged in %"),cfg.high,50,100)}</div>${button(L("保存提醒","Save alerts"),"save(['low','high'])")}</section>
-`
+ return `<section id="bat"></section><section><h2>${L("低电量提醒","Low battery alert")}</h2>
+ <p>${L("仅在电池供电且电量低于或等于设定值时提醒。","Alerts appear only on battery power at or below the threshold.")}</p>
+ <div class="fields">${fields("low",L("低电量 %","Low battery %"),cfg.low,5,60)}</div>${button(L("保存提醒","Save alert"),"save(['low'])")}</section>`
 }
 function updateBattery(){
  $("bat").innerHTML=title(L("电池状态","Battery status"),`<small>${d.charging?L("充电中","Charging"):d.discharging?L("放电中","Discharging"):d.ac?L("已接通电源","Plugged in"):L("电池供电","On battery")}</small>`)+`<div class="big">${fmt(d.battery,"%")}</div><div class="track"><div style="width:${d.battery||0}%"></div></div>`+stats([[L("健康度","Health"),d.full&&d.design?fmt((100*d.full/d.design).toFixed(1),"%"):"—"],[L("电压","Voltage"),fmt(d.batV," V")],[L("净充电功率","Net charge rate"),fmt(d.batW," W")],[L("循环计数","Cycle count"),d.cycles===0?L("0（可能未报告）","0 (may be unreported)"):fmt(d.cycles)]])+row(L("剩余容量","Remaining"),fmt(d.remaining," mWh"))+row(L("满充容量","Full charge"),fmt(d.full," mWh"))+row(L("设计容量","Design capacity"),fmt(d.design," mWh"))
@@ -124,7 +123,8 @@ function update(){
  if(d.plNotice)alerts.push(d.plNotice)
  if(hot()>=cfg.cpu||gtemp()>=cfg.gpu)alerts.push(L("温度达到提醒值，请检查散热","Temperature alert. Check cooling."))
  if(d.thermal)alerts.push(L("CPU 报告热限制","CPU reports thermal throttling"))
- if(d.battery!=null&&(!d.ac&&d.battery<=cfg.low||d.ac&&d.battery>=cfg.high&&d.charging))alerts.push(d.ac?L("已达到接电提醒值","Charge threshold reached"):L("电量较低","Low battery"))
+ if(d.bootNotice)alerts.push(d.bootNotice)
+ if(d.battery!=null&&d.ac===false&&d.battery<=cfg.low)alerts.push(L("电量较低","Low battery"))
  $("warning").innerText=alerts.join("　·　")
  if(page==="home")article.innerHTML=home()
  if(page==="monitor")$("live").innerHTML=liveRows()
@@ -169,6 +169,9 @@ chrome.webview.addEventListener("message",({data:m})=>{
  if(m.ok||m.error)return toast(m.ok||m.error)
  let first=!d.utc;d=m.data;hist=m.history.map(x=>({...x,tc:x.tc||null,tg:x.tg||null}));if(first&&d.fan)decodeLanes()
  if(first)show(page);else update()
+ if(first&&d.admin&&d.known&&cfg.bootFans&&!cfg.offeredLoginFans){
+  cfg.offeredLoginFans=true;persist();send("offerStartup")
+ }
  syncQuestion()
 })
 setInterval(()=>{if(d.utc&&Date.now()-Date.parse(d.utc)>5500)$("warning").innerText=L("数据已过期 · 等待硬件响应","Stale data · Waiting for hardware")},1200)

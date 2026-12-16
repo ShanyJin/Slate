@@ -130,7 +130,27 @@ partial class Slate {
                     await Task.Delay(250);
                     using(var fs=File.Create("linked.png"))await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
                 }
+                if(page=="battery"){
+                    var batteryCheck=await web.CoreWebView2.ExecuteScriptAsync(@"(()=>{
+                        const saved=d;
+                        d={...saved,ac:true,battery:100,charging:true};update();
+                        const quiet=!$('high')&&!$('warning').innerText.includes('接电提醒');
+                        d={...saved,ac:false,battery:1};update();
+                        const low=$('warning').innerText.includes('电量较低');
+                        d=saved;update();return [quiet,low];
+                    })()");
+                    File.AppendAllText("smoke.log","battery "+batteryCheck+Environment.NewLine);
+                }
                 if(page=="settings"){
+                    var bootCheck=await web.CoreWebView2.ExecuteScriptAsync(@"(()=>{
+                        const old=structuredClone(cfg);
+                        cfg.bootFans=true;cfg.bootProfile='';show('settings');
+                        const on=$('autoFans').checked&&!$('bootProfile').disabled;
+                        $('autoFans').click();const off=$('bootProfile').disabled&&!cfg.bootFans;
+                        $('autoFans').click();const again=cfg.bootFans;
+                        cfg=old;persist();show('settings');return [on,off,again];
+                    })()");
+                    File.AppendAllText("smoke.log","boot "+bootCheck+Environment.NewLine);
                     var match=await web.CoreWebView2.ExecuteScriptAsync("$('compatibility').textContent.includes('战神 S8')&&$('compatibility').textContent.includes('911X')&&$('compatibility').textContent.includes('DQ121')");
                     File.AppendAllText("smoke.log","compatibility "+match+Environment.NewLine);
                     string startup=await web.CoreWebView2.ExecuteScriptAsync(@"(()=>{

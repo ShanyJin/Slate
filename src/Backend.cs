@@ -23,12 +23,15 @@ partial class Backend:ApplicationContext {
     readonly RegisteredWaitHandle listener;
     volatile bool sharing,closing;
     bool ready,fanActive;
+    volatile bool bootPending;
+    string bootNotice;
     readonly SlateMenu menu;
     Process ui;
     BlockingCollection<string> output;
     int windows;
     string fault;
-    public Backend(bool test,bool quiet){
+    public Backend(bool test,bool quiet,bool login){
+        bootPending=login&&!test;
         trayOnly=quiet;
         smoke=test;
         var handle=dispatch.Handle;
@@ -42,6 +45,7 @@ partial class Backend:ApplicationContext {
         menu.Action(()=>Locale.T("打开控制中心","Open Slate"),"\uE80F",(s,e)=>ShowWindow());
         menu.Action(()=>Locale.T("交还 EC 自动控制","Return fans to EC"),"\uE9CA",async (s,e)=>{
             await gate.WaitAsync();
+            bootPending=false;
             try{await Task.Run(()=>Fan.Stop());}catch(Exception ex){Alert(ex.Message);}
             finally{gate.Release();}
         });
@@ -54,6 +58,7 @@ partial class Backend:ApplicationContext {
         Post(Start);
     }
     void StopForSleep(){
+        bootPending=false;
         if(gate.Wait(1500))try{Machine.Try(Fan.Stop);}finally{gate.Release();}
     }
     void PowerChanged(object s,Microsoft.Win32.PowerModeChangedEventArgs e){
@@ -70,12 +75,32 @@ partial class Backend:ApplicationContext {
             if(closing)return;
             if(!smoke)Share.Start();
             if(!trayOnly)ShowWindow();
+            var bootClock=Stopwatch.StartNew();
             while(!closing){
                 await gate.WaitAsync();
                 try{
                     if(closing)break;
                     Data d=await Task.Run(()=>Machine.Sample());
                     if(closing)break;
+                    if(bootPending){
+                        try{
+                            var plan=LoginFans.Load();
+                            if(!plan.Enabled||!Machine.Known||!Machine.Admin||!Machine.AC||(bool)d["fan"])bootPending=false;
+                            else if(LoginFans.Ready(d)){
+                                bootPending=false;
+                                await Task.Run(()=>Fan.Start(plan.Cpu,plan.Gpu,false,plan.Weight));
+                                Fan.Update(d);
+                            }else if(bootClock.Elapsed.TotalSeconds>=30){
+                                bootPending=false;
+                                bootNotice=Locale.T("登录接管已跳过，请检查温度与驱动","Skipped sign-in control. Check sensors and drivers.");
+                            }
+                        }catch(Exception ex){
+                            bootPending=false;
+                            bootNotice=Locale.T("登录接管失败 · ","Sign-in control failed · ")+ex.Message;
+                        }
+                        if(bootNotice!=null)Alert(bootNotice);
+                    }
+                    d["bootNotice"]=bootNotice;
                     d["sharing"]=sharing;
                     Share.Latest=sharing?new JavaScriptSerializer().Serialize(d):null;
                     if(fault!=(string)d["fanError"]){

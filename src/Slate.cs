@@ -40,7 +40,7 @@ partial class Slate:Form {
                     catch{MessageBox.Show(Locale.T("已有旧版 Slate 在运行，请先关闭旧版。","An older Slate instance is running. Exit it first."));}
                     return 1;
                 }
-                Application.Run(new Backend(smoke,arg=="--tray"));GC.KeepAlive(m);
+                Application.Run(new Backend(smoke,arg=="--tray",arg=="--tray"||arg=="--logon"));GC.KeepAlive(m);
             }
             return 0;
         }catch(Exception e){if(args.Length==0)MessageBox.Show(e.Message);return 2;}

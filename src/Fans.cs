@@ -56,14 +56,21 @@ static class Fan {
     public static bool Verify(int requested,int cap,int duty){
         return requested==cap||(requested<=100&&duty>=0&&duty<=100&&Math.Abs(requested-duty)<=15);
     }
+    internal static bool OemIdle(int status,bool running,int? firmware){
+        return status==0&&(!running||firmware==0);
+    }
+    static bool Running(string name){
+        var ps=Process.GetProcessesByName(name);
+        try{return ps.Length>0;}finally{foreach(var p in ps)p.Dispose();}
+    }
     static void NoConflict(){
-        foreach(var n in new[]{"ecc","fan-controller","ControlCenter","ControlCenterDaemon"}){
-            var ps=Process.GetProcessesByName(n);
-            try{Machine.Require(ps.Length==0,Locale.T("检测到 ","Detected ")+n+Locale.T(".exe 正在运行，请先退出该控制器",".exe running. Close it first."));}
-            finally{foreach(var p in ps)p.Dispose();}
-        }
-        Machine.Require(Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\NL5\ControlCenter","FanControlStatus",0))==0,
-            Locale.T("原厂 FanControlStatus 非零，请先在原厂面板关闭自定义风扇","OEM FanControlStatus is nonzero. Disable custom fan control in the OEM panel first."));
+        foreach(var n in new[]{"ecc","fan-controller"})
+            Machine.Require(!Running(n),Locale.T("请先退出 ","Close ")+n+".exe");
+        bool running=Running("ControlCenter")||Running("ControlCenterDaemon");
+        int status=Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\NL5\ControlCenter","FanControlStatus",running?-1:0)??(running?-1:0));
+        int? firmware=null;
+        if(running&&status==0)Machine.Try(()=>firmware=Machine.Word(Machine.Query(518),1));
+        Machine.Require(OemIdle(status,running,firmware),Locale.T("原厂自定义风扇已开启或状态未知，请关闭原厂风扇控制或退出原厂面板","OEM fan control is active or unknown. Disable it or exit the OEM panel."));
     }
     public static void Start(int[] c,int[] g,bool update,int? cpuWeight){
         Machine.Require(Machine.Admin&&Machine.Known&&Machine.AC,Locale.T("风扇需要匹配的固件、管理员权限和交流电","Fan control requires supported firmware, admin rights and AC power"));

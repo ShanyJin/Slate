@@ -89,7 +89,7 @@ function deleteProfile(fan){
   }
   cfg.lastFan=next?.name
  }
- persist()
+ if(fan&&cfg.bootProfile===p.name){cfg.bootFans=false;cfg.bootProfile="";syncLoginPlan()}else persist()
  picker.innerHTML=fan?fanChoices():profileOptions()
  picker.value=""
  $(fan?"fanName":"profileName").value=""

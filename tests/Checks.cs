@@ -10,6 +10,18 @@ class Checks {
         throw new Exception("invalid operation was not blocked");
     }
     static void Main(){
+        var boot=LoginFans.Default();boot.Validate();
+        Assert(boot.Enabled&&boot.Cpu[1]==35&&boot.Gpu[5]==45);
+        var snapshot=new System.Collections.Generic.Dictionary<string,object>{{"ct",42},{"gt",37},{"pawn",true}};
+        Assert(LoginFans.Ready(snapshot));
+        snapshot["gt"]=84;Assert(!LoginFans.Ready(snapshot));
+        snapshot["gt"]=40;snapshot["pkg"]=90;Assert(!LoginFans.Ready(snapshot));
+        snapshot.Remove("pkg");snapshot.Remove("ct");Assert(!LoginFans.Ready(snapshot));
+        boot.Weight=70;Reject(boot.Validate);boot.Gpu=boot.Cpu;boot.Validate();
+        boot.Weight=101;Reject(boot.Validate);
+        Assert(Fan.OemIdle(0,true,0)&&Fan.OemIdle(0,false,null));
+        Assert(!Fan.OemIdle(1,false,null)&&!Fan.OemIdle(0,true,null)&&!Fan.OemIdle(0,true,1)&&!Fan.OemIdle(-1,true,0));
+        Console.WriteLine("PASS: default login curves, sensor guards, linked profiles, OEM ownership");
         object scheduler=Startup.Connect();
         foreach(int mode in new[]{1,2}){
             dynamic def=Startup.Definition(scheduler,mode);
