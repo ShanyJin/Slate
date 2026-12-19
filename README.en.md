@@ -1,6 +1,6 @@
 # Slate
 
-[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.1.md)
+[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.2.md)
 
 Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures and fan speeds, edit two fan curves, save CPU power profiles, and share live readings with local tools over a read-only MCP interface.
 
@@ -8,7 +8,7 @@ Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures
 
 ![Slate overview in English](docs/images/overview-en.png)
 
-**Version 0.7.1 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
+**Version 0.7.2 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
 
 ## Compatibility
 
@@ -82,7 +82,7 @@ If old 20 / 30 W values persist after upgrading, exit the old backend, restart W
 
 Drag nodes or use the arrow keys. Double-click empty space to add a node and right-click or press Delete to remove one. Each curve accepts 2–16 nodes with fixed endpoints. Independent control lets each fan follow its sensor, a manual duty cap or EC control. Weighted mode uses one curve for both fans, initially 70% CPU and 30% GPU.
 
-Disable OEM custom fans, exit other fan controllers and connect AC before enabling software control. Duty caps do not guarantee specific RPM. Thermal protection raises the minimum cap as temperatures rise. Slate attempts to return control to the EC at 90°C CPU or 84°C GPU.
+Disable OEM custom fans, exit other fan controllers and connect AC before enabling software control. Duty caps do not guarantee specific RPM. Thermal protection raises the minimum cap as temperatures rise. Temperature alerts appear in the panel without interrupting active fan control. At 85°C or above on either sensor, Slate sets the cap on each software-controlled channel to 100%. The selected profile continues as temperatures fall.
 
 **Stop heavy workloads if control becomes unreliable.** Check for competing controllers. Use the EC recovery action only after closing other fan utilities. If release cannot be verified, check fan speed and temperature and restart if necessary. Driver failures or forced process termination may prevent restoration.
 
@@ -108,7 +108,7 @@ Use Windows 11 x64, PowerShell 7 and the 64-bit C# compiler included with .NET F
 ./tests/run.ps1 -UI
 ```
 
-Output goes to `Slate-v0.7.1`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
+Output goes to `Slate-v0.7.2`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
 
 ## Contributing
 

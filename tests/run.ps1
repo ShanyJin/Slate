@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 ./build.ps1
 New-Item -ItemType Directory -Force .research/test | Out-Null
-Copy-Item -Recurse -Force Slate-v0.7.1/* .research/test
+Copy-Item -Recurse -Force Slate-v0.7.2/* .research/test
 $csc = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /define:TEST_BUILD /target:winexe /codepage:65001 /out:.research\test\Slate.Read.exe /platform:x64 src\Share.cs
 if ($LASTEXITCODE) { throw "Reader compilation failed" }

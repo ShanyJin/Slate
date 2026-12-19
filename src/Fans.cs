@@ -48,6 +48,10 @@ static class Fan {
         Machine.Require(percent>=0&&percent<=100,Locale.T("温度权重应在 0–100% 之间","Temperature weights must be 0–100%"));
         return (c*percent+g*(100-percent)+50)/100;
     }
+    internal static int CheckedHot(int c,int g){
+        Machine.Require(Machine.ValidTemp(c)&&Machine.ValidTemp(g),Locale.T("温度读数无效","Invalid temperature reading")+" · CPU "+c+"°C / GPU "+g+"°C");
+        return Math.Max(c,g);
+    }
     public static int Target(int[] a,int t,int? hotter=null){
         return Math.Max(Interpolate(safety,hotter??t),Interpolate(a,t));
     }
@@ -115,8 +119,7 @@ static class Fan {
             int ct=(int)d["ct"],gt=(int)d["gt"];
             if(d.ContainsKey("pkg"))ct=Math.Max(ct,(int)d["pkg"]);
             if(d.ContainsKey("nvTemp"))gt=Math.Max(gt,Convert.ToInt32(d["nvTemp"]));
-            Machine.Require(ct<90&&gt<84,Locale.T("温度达到保护阈值","Thermal protection threshold reached"));
-            int hot=Math.Max(ct,gt);
+            int hot=CheckedHot(ct,gt);
             lastCpu=Math.Max(ct,lastCpu-2);lastGpu=Math.Max(gt,lastGpu-2);
             if(weight.HasValue)lastMix=Math.Max(Weighted(ct,gt,weight.Value),lastMix-2);
             if(initialized){
@@ -235,10 +238,11 @@ static class Fan {
                     if(!query.Wait(2000))throw new TimeoutException(Locale.T("WMI 读取超过 2 秒","WMI read exceeded 2 seconds"));
                     var sample=query.Result;
                     int c=Machine.Word(sample,1),g=Machine.Word(sample,2);
-                    Machine.Require(c>0&&c<90&&g>0&&g<84&&Machine.AC,"CPU "+c+"°C、GPU "+g+Locale.T("°C、接电 ","°C, AC ")+Machine.AC);
+                    Machine.Require(Machine.AC,Locale.T("已断开交流电，已请求交还 EC","AC disconnected. Returning control to the EC."));
+                    int hot=CheckedHot(c,g);
                     Machine.Require(Math.Abs(DateTime.UtcNow.Ticks-issued)<TimeSpan.FromSeconds(5).Ticks,Locale.T("过期请求","Stale request"));
-                    Machine.Require(Math.Max(c,g)<70||(Machine.Word(sample,3)>0&&Machine.Word(sample,4)>0),Locale.T("风扇转速异常","Abnormal fan speed"));
-                    int floor=Interpolate(safety,Math.Max(c,g));
+                    Machine.Require(hot<70||(Machine.Word(sample,3)>0&&Machine.Word(sample,4)>0),Locale.T("风扇转速异常","Abnormal fan speed"));
+                    int floor=Interpolate(safety,hot);
                     int x=Math.Max(floor,int.Parse(args[0])),y=Math.Max(floor,int.Parse(args[1]));
                     Machine.Require((x<=100||x==255)&&(y<=100||y==255),Locale.T("无效上限","Invalid cap"));
                     int rx=0,ry=0,dx=0,dy=0;

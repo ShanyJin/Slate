@@ -59,6 +59,12 @@ class Checks {
         Reject(()=>Fan.Validate(new[]{29}));
         Fan.Validate(new int[0]);Fan.Validate(new[]{42});Fan.Validate(new[]{30,40,85,100});
         Assert(Fan.Target(new int[0],80)==255&&Fan.Target(new[]{42},80)==85&&Fan.Target(new[]{75},50)==75);
+        Assert(Fan.Target(new[]{30},45,Fan.CheckedHot(90,50))==100);
+        Assert(Fan.Target(curve,45,Fan.CheckedHot(50,84))==97);
+        Assert(Fan.Target(new int[0],45,Fan.CheckedHot(95,87))==255);
+        bool invalidTemp=false;
+        try{Fan.CheckedHot(50,255);}catch{invalidTemp=true;}
+        Assert(invalidTemp);
         Assert(Fan.Target(curve,75)==73&&Fan.Target(new[]{30,30,85,100},85)==100);
         const ulong pl=0x012380010ABC8001UL;
         ulong next=Power.Encode(pl,35,60,8);
