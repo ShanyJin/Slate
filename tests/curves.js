@@ -12,3 +12,9 @@ assert.notDeepEqual(...c.targets())
 vm.runInContext("linked=true",c)
 assert.deepEqual(...c.targets())
 console.log("PASS: profile migration, PL limits, independent and linked curves")
+const commands=[]
+c.send=op=>commands.push(op)
+c.d={fan:false,fanPending:true}
+c.takeover()
+assert.deepEqual(commands,["stop"])
+console.log("PASS: cancel pending fan recovery from the UI")

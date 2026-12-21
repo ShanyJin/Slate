@@ -206,7 +206,7 @@ function saveFan(){
  toast(L("风扇方案已保存，接管状态不变","Profile saved. Fan control unchanged."))
 }
 function takeover(){
- if(d.fan)send("stop")
+ if(d.fan||d.fanPending)send("stop")
  else commitFan(false)
 }
 function commitFan(update){
@@ -219,10 +219,10 @@ function fanStatus(){
  if(d.recoverFan)$("rescue").innerHTML=button(L("恢复 EC 自动","Return to EC"),"send('recoverFan')",!!d.ac,"")
  const ok=d.known&&d.admin&&d.pawn&&d.ac&&d.ct&&d.gt
  const active=d.activeLanes||[],changed=(d.cpuWeight??null)!==(linked?weight:null)||JSON.stringify(active)!==JSON.stringify(targets())
- $("take").setAttribute("aria-checked",String(!!d.fan));$("take").disabled=!d.fan&&!ok
- $("activeState").innerText=d.fan?(d.caps?L("接管中","Active"):L("验证中","Verifying")):L("已关闭","Off")
+ $("take").setAttribute("aria-checked",String(!!(d.fan||d.fanPending)));$("take").disabled=!d.fan&&!d.fanPending&&!ok
+ $("activeState").innerText=d.fan?(d.caps?L("接管中","Active"):L("验证中","Verifying")):d.fanPending?L("等待恢复","Pending"):L("已关闭","Off")
  $("runDetail").innerText=d.fan?(d.cpuWeight!=null?L("加权 ","Weighted ")+d.cpuWeight+"/"+(100-d.cpuWeight)+"　":"")+active.map((a,j)=>`${names[j]} ${a.length===0?L("EC 自动","EC auto"):a.length===1?L("手动","Manual"):L("曲线","Curve")} ${d.sentCaps&&a.length?d.sentCaps[j]+"%":""}`).join("　·　")+L("　|　关闭窗口后继续运行","　|　Runs in the tray"):
- d.fanError?L("控制已中断，请检查提示","Control interrupted. Check the warning."):!ok?L("EC 自动 · 接管需管理员权限、适配固件、PawnIO、接电与有效温度","EC auto · Requires admin, supported firmware, PawnIO, AC and valid temperatures"):L("EC 自动控制　·　可先编辑，再开启接管","EC auto · Edit first, then enable control")
+ d.fanPending?L("EC 暂管 · 接电且检查通过后自动恢复，关闭开关可取消","EC auto · Resumes on AC after checks pass. Switch off to cancel."):d.fanError?L("控制已中断，请检查提示","Control interrupted. Check the warning."):!ok?L("EC 自动 · 接管需管理员权限、适配固件、PawnIO、接电与有效温度","EC auto · Requires admin, supported firmware, PawnIO, AC and valid temperatures"):L("EC 自动控制　·　可先编辑，再开启接管","EC auto · Edit first, then enable control")
  $("draftState").innerText=(d.fan?(changed?L("有未应用修改","Unapplied changes"):L("当前方案生效","Active profile")):L("编辑不会接管风扇","Editing only"))+L("　·　橙线为保护下限","　·　Orange shows the thermal minimum")
  $("commit").innerHTML=d.fan?button(L("应用修改","Apply changes"),"commitFan(true)",!!(changed&&ok)):""
 }

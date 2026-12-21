@@ -38,7 +38,7 @@ partial class Backend {
 #endif
         await gate.WaitAsync();
         try{if(!closing)await Task.Run(()=>Machine.RestartForDisplay(target));}
-        finally{gate.Release();}
+        finally{FinishWork();}
     }
     bool startupBusy;
     async Task StartupAction(int mode,bool onlyUpdate=false){
@@ -64,7 +64,7 @@ partial class Backend {
         catch(Exception e){Send(new{startup=-1,message=Locale.T("无法读取启动任务 · ","Cannot read the startup task · ")+e.Message});}
         finally{startupBusy=false;}
     }
-    static string ModePrompt {get{return Locale.T("风扇策略保持不变。切档时 CPU 功耗会短暂恢复原值，新档位允许时将重新应用自定义值。","Fan control stays unchanged. CPU limits briefly return to baseline. Slate reapplies your limits if the new mode permits them.");}}
+    static string ModePrompt {get{return Locale.T("此档位将保持到手动停止托管，风扇策略保持不变。切档时 CPU 功耗会短暂恢复原值，新档位允许时将重新应用自定义值。","This mode stays selected until you stop control from the tray. Fan control stays unchanged. CPU limits briefly return to baseline. Slate reapplies your limits if the new mode permits them.");}}
     async void Receive(string packet){
         try{
             var json=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(packet));
@@ -88,8 +88,12 @@ partial class Backend {
             if(a.op=="bootFans"){
                 var plan=new LoginFans{Enabled=a.ac,Cpu=a.cpu,Gpu=a.gpu,Weight=a.weight};
                 if(plan.Enabled&&a.cpu==null&&a.gpu==null&&!a.weight.HasValue)plan=LoginFans.Default();
-                plan.Save();
-                if(!plan.Enabled)bootPending=false;
+                await gate.WaitAsync();
+                try{
+                    plan.Save();
+                    control.UseLoginProfile=true;
+                    control.Save();
+                }finally{FinishWork();}
                 return;
             }
             if(a.op=="restartDisplay"){
@@ -110,21 +114,21 @@ partial class Backend {
             if(a.op=="inspect"){
                 await gate.WaitAsync();
                 try{Send(new{ec=await Task.Run(()=>Fan.Inspect())});}
-                finally{gate.Release();}
+                finally{FinishWork();}
                 return;
             }
             if(a.op=="share"){sharing=a.ac;Share.Latest=null;Send(new{ok=sharing?Locale.T("已开启当前用户只读数据接口","Read-only sharing enabled for this user"):Locale.T("数据共享已停止","Sharing stopped")});return;}
             if(a.op=="copy"){Clipboard.SetText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"mcp_server.py"));Send(new{ok=Locale.T("已复制 MCP 脚本路径","MCP script path copied")});return;}
-            if(a.op=="stop"){bootPending=false;bootNotice=null;await gate.WaitAsync();try{await Task.Run(()=>Fan.Stop());}finally{gate.Release();}Send(new{ok=Locale.T("自定义控制已停止","Fan control stopped")});return;}
+            if(a.op=="stop"){await gate.WaitAsync();try{await Task.Run(()=>DisableControl());}finally{FinishWork();RequestSample();}Send(new{ok=Locale.T("自定义控制已停止","Fan control stopped")});return;}
             string prompt;
             switch(a.op){
                 case "recoverFan":prompt=Locale.T("请先退出所有风扇控制软件。此操作会向两路上限写入 FF 并回读，尝试交还 EC。不会开启接管。","Close all other fan tools first. Slate will write FF to both caps and verify the result to return control to the EC. Software control will stay off.");break;
                 case "display":
                     if(switchingDisplay||!Machine.Route(a.n))return;
-                    prompt=Locale.T("请先保存工作。切换会停止软件风扇控制，屏幕可能短暂变黑。写入后可选择立即重启或稍后重启。","Save your work. Switching releases fan control and may briefly blank the screen. You can restart now or later after the write.");
+                    prompt=Locale.T("请先保存工作。切换会暂时停止软件风扇控制，屏幕可能短暂变黑。写入后可选择立即重启或稍后重启。","Save your work. Switching temporarily releases fan control and may briefly blank the screen. You can restart now or later after the write.");
                     break;
                 case "mode":Machine.Require(a.n>=0&&a.n<3,Locale.T("无效档位","Invalid mode"));prompt=ModePrompt;break;
-                case "fan":prompt=(a.update?Locale.T("更新当前","Update "):Locale.T("开启","Enable "))+ Locale.T("双路风扇设置","dual fan control")+Locale.T("。关闭窗口后后台仍会接管，托盘可交还 EC。请先关闭原厂自定义风扇并退出其他调速工具。",". Control continues after closing the window. Use the tray to release the fans. Disable OEM fan control and exit other fan tools first.");break;
+                case "fan":prompt=(a.update?Locale.T("更新当前","Update "):Locale.T("开启","Enable "))+ Locale.T("双路风扇设置","dual fan control")+Locale.T("。接管方案和运行档位会在唤醒后恢复，可从托盘停止托管。请先关闭原厂自定义风扇并退出其他调速工具。",". Fan settings and mode resume after sleep. Stop control from the tray. Disable OEM fan control and exit other fan tools first.");break;
                 case "cpu":prompt=Locale.T("更改 CPU 的 PL1 / PL2 为 ","Set CPU PL1 / PL2 to ")+a.n+" / "+a.m+Locale.T(" W。切档或从托盘正常退出时将尝试恢复原值。"," W. Slate tries to restore the original values when switching modes or exiting from the tray.");break;
                 case "undo":prompt=Locale.T("恢复本次调整前的 CPU 功耗寄存器。","Restore the CPU limits recorded before this session changed them.");break;
                 default:return;
@@ -136,27 +140,32 @@ partial class Backend {
                     bool verified;
                     await gate.WaitAsync();
                     try{
-                        if(closing)return;
-                        bootPending=false;
+                        if(closing||suspended)return;
                         verified=await Task.Run(()=>Machine.Display(a.n));
-                    }finally{gate.Release();if(refresh.CurrentCount==0)refresh.Release();}
+                    }finally{FinishWork();RequestSample();}
                     if(!closing)await OfferRestart(a.n,verified);
                 }finally{switchingDisplay=false;}
                 return;
             }
             await gate.WaitAsync();
             try{
-                if(closing)return;
+                if(closing||suspended)return;
                 await Task.Run(()=>{
                     switch(a.op){
-                        case "recoverFan":Fan.Recover();break;
-                        case "mode":Machine.Mode(a.n);break;
+                        case "recoverFan":DisableControl();Fan.Recover();break;
+                        case "mode":Machine.Mode(a.n);control.Mode=a.n;retryMode=DateTime.MinValue;bootNotice=null;control.Save();break;
                         case "cpu":case "undo":Power.Set(a.n,a.m,a.op=="undo");break;
-                        case "fan":bootPending=false;bootNotice=null;Fan.Start(a.cpu,a.gpu,a.update,a.weight);break;
+                        case "fan":
+                            Fan.Start(a.cpu,a.gpu,a.update,a.weight);
+                            desired=control.Fans=new LoginFans{Enabled=true,Cpu=a.cpu,Gpu=a.gpu,Weight=a.weight};
+                            control.UseLoginProfile=false;
+                            if(!control.Mode.HasValue)Machine.Try(()=>control.Mode=Machine.CurrentMode());
+                            control.Save();
+                            break;
                     }
                 });
                 Send(new{ok=a.op=="mode"?Locale.T("已切档，正在核对风扇和功耗读数","Mode changed. Checking fans and power limits."):a.op=="fan"?Locale.T("正在检查 EC，以上限回读为准","Checking EC caps. Wait for verification."):Locale.T("设置已回读","Settings verified")});
-            }finally{gate.Release();if(refresh.CurrentCount==0)refresh.Release();}
+            }finally{FinishWork();RequestSample();}
         }catch(Exception ex){Send(new{error=ex.Message});}
     }
 }

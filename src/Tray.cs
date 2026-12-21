@@ -37,14 +37,14 @@ sealed class SlateMenu:ContextMenuStrip {
         if(!test)Machine.Try(()=>{Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllText(file,value);});
     }
     bool light;
-    public void Prepare(bool fan,bool sharing){
+    public void Prepare(bool fan,bool sharing,bool managed=false){
         light=theme=="light";
         if(theme=="system")Machine.Try(()=>light=Convert.ToInt32(Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))!=0);
         BackColor=Tone(0x27292D,0xFAFAFC);
         status.Text=(fan?Locale.T("风扇接管中","Fan control on"):Locale.T("EC 自动","EC auto"))+"   ·   "+(sharing?Locale.T("共享已开启","Sharing on"):Locale.T("共享已关闭","Sharing off"));
         foreach(ToolStripItem item in Items){
-            if((string)item.Tag=="\uE9CA")item.Enabled=fan;
+            if((string)item.Tag=="\uE9CA")item.Enabled=fan||managed;
             if((string)item.Tag=="\uE72D")item.Enabled=sharing;
         }
         PerformLayout();

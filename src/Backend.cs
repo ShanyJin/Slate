@@ -23,7 +23,12 @@ partial class Backend:ApplicationContext {
     readonly RegisteredWaitHandle listener;
     volatile bool sharing,closing;
     bool ready,fanActive;
-    volatile bool bootPending;
+    ControlState control=new ControlState();
+    LoginFans desired;
+    volatile bool suspended;
+    int wake;
+    DateTime retryFan,retryMode;
+    bool WantsFans {get{var plan=desired;return plan!=null&&plan.Enabled;}}
     string bootNotice;
     readonly SlateMenu menu;
     Process ui;
@@ -31,7 +36,10 @@ partial class Backend:ApplicationContext {
     int windows;
     string fault;
     public Backend(bool test,bool quiet,bool login){
-        bootPending=login&&!test;
+        if(!test)try{
+            control=ControlState.Load();
+            desired=control.Select(login,login?LoginFans.Load():null);
+        }catch(Exception e){bootNotice=e.Message;}
         trayOnly=quiet;
         smoke=test;
         var handle=dispatch.Handle;
@@ -41,28 +49,91 @@ partial class Backend:ApplicationContext {
         tray.Icon=SlateMenu.TrayIcon();
         tray.Text=Locale.T("Slate · 正在初始化","Slate · Starting");
         menu=new SlateMenu(test);
-        menu.Opening+=(s,e)=>menu.Prepare(fanActive,sharing);
+        menu.Opening+=(s,e)=>menu.Prepare(fanActive,sharing,WantsFans||control.Mode.HasValue);
         menu.Action(()=>Locale.T("打开控制中心","Open Slate"),"\uE80F",(s,e)=>ShowWindow());
-        menu.Action(()=>Locale.T("交还 EC 自动控制","Return fans to EC"),"\uE9CA",async (s,e)=>{
+        menu.Action(()=>Locale.T("停止托管并交还 EC","Stop control and return fans to EC"),"\uE9CA",async (s,e)=>{
             await gate.WaitAsync();
-            bootPending=false;
-            try{await Task.Run(()=>Fan.Stop());}catch(Exception ex){Alert(ex.Message);}
-            finally{gate.Release();}
+            try{await Task.Run(()=>DisableControl());}catch(Exception ex){Alert(ex.Message);}
+            finally{gate.Release();RequestSample();}
         });
         menu.Action(()=>Locale.T("停止共享","Stop sharing"),"\uE72D",(s,e)=>{sharing=false;Share.Latest=null;});
         menu.Items.Add(new ToolStripSeparator());
         menu.Action(()=>Locale.T("恢复功耗、释放风扇并退出 Slate","Restore limits, release fans and exit"),"\uE7E8",(s,e)=>Shutdown(true));
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>ShowWindow();if(!test)WatchTray();
         Microsoft.Win32.SystemEvents.PowerModeChanged+=PowerChanged;
-        Microsoft.Win32.SystemEvents.SessionEnding+=(s,e)=>StopForSleep();
+        Microsoft.Win32.SystemEvents.SessionEnding+=(s,e)=>{if(!e.Cancel)StopForSleep();};
         Post(Start);
     }
+    void RequestSample(){
+        try{refresh.Release();}catch(SemaphoreFullException){}
+    }
+    void DisableControl(){
+        desired=null;control.Stop();bootNotice=null;
+        try{Fan.Stop();}finally{control.Save();}
+    }
+    void FinishWork(){
+        try{if(suspended)Machine.Try(Fan.Stop);}
+        finally{gate.Release();}
+    }
     void StopForSleep(){
-        bootPending=false;
-        if(gate.Wait(1500))try{Machine.Try(Fan.Stop);}finally{gate.Release();}
+        suspended=true;
+        // The UI thread may already own the gate while awaiting a sample.
+        // Never wait for its continuation inside a Windows power notification.
+        if(gate.Wait(0))try{Machine.Try(Fan.Stop);}finally{gate.Release();}
     }
     void PowerChanged(object s,Microsoft.Win32.PowerModeChangedEventArgs e){
         if(e.Mode==Microsoft.Win32.PowerModes.Suspend)StopForSleep();
+        if(e.Mode==Microsoft.Win32.PowerModes.Resume){
+            Interlocked.Exchange(ref wake,1);
+            suspended=false;
+            RequestSample();
+        }
+    }
+    Data SampleControl(){
+        if(Interlocked.Exchange(ref wake,0)!=0){
+            Machine.Try(Fan.Stop);
+            retryMode=retryFan=DateTime.MinValue;
+        }
+        var d=Machine.Sample();
+        if(smoke||closing||suspended||Volatile.Read(ref wake)!=0||!Machine.Known||!Machine.Admin)return d;
+        bool ac=Machine.AC;
+        var now=DateTime.UtcNow;
+        if(ac&&!(bool)d["recoverFan"]&&d.ContainsKey("mode")&&now>=retryMode&&(WantsFans||control.Mode.HasValue)){
+            int current=(int)d["mode"];
+            if(current>=0&&current<=2)try{
+                if(WantsFans&&!control.Mode.HasValue){
+                    control.Mode=current;
+                    control.Save();
+                }
+                if(control.Mode.HasValue){
+                    if(current!=control.Mode.Value||!Machine.PlanMatches(current)){
+                        Machine.Mode(control.Mode.Value,true);
+                        retryMode=now.AddSeconds(10);
+                    }
+                    d["mode"]=control.Mode.Value;
+                    bootNotice=null;
+                }
+            }catch(Exception e){
+                retryMode=now.AddSeconds(30);
+                bootNotice=Locale.T("档位恢复失败 · ","Mode restore failed · ")+e.Message;
+            }
+        }
+        if(WantsFans&&now>=retryFan&&ControlState.CanStart(d,ac,suspended||closing||Volatile.Read(ref wake)!=0)){
+            retryFan=now.AddSeconds(15);
+            try{
+                Fan.Start(desired.Cpu,desired.Gpu,false,desired.Weight);
+                Fan.Update(d);
+                if(control.Fans!=desired||control.UseLoginProfile){
+                    control.Fans=desired;control.UseLoginProfile=false;control.Save();
+                }
+            }catch(Exception e){d["fanError"]=e.Message;}
+        }
+        d["fanPending"]=WantsFans&&!(bool)d["fan"];
+        if((bool)d["fanPending"]){
+            d["activeLanes"]=new[]{desired.Cpu,desired.Gpu};
+            d["cpuWeight"]=desired.Weight;
+        }
+        return d;
     }
     void Post(Action a){if(!closing)Machine.Try(()=>dispatch.BeginInvoke(a));}
     void Alert(string msg){
@@ -74,32 +145,17 @@ partial class Backend:ApplicationContext {
             await Task.Run(()=>Machine.Init());
             if(closing)return;
             if(!smoke)Share.Start();
+            if(bootNotice!=null)Alert(bootNotice);
             if(!trayOnly)ShowWindow();
-            var bootClock=Stopwatch.StartNew();
+
             while(!closing){
+                if(suspended){await refresh.WaitAsync(1500);continue;}
                 await gate.WaitAsync();
                 try{
                     if(closing)break;
-                    Data d=await Task.Run(()=>Machine.Sample());
+                    if(suspended)continue;
+                    Data d=await Task.Run(()=>SampleControl());
                     if(closing)break;
-                    if(bootPending){
-                        try{
-                            var plan=LoginFans.Load();
-                            if(!plan.Enabled||!Machine.Known||!Machine.Admin||!Machine.AC||(bool)d["fan"])bootPending=false;
-                            else if(LoginFans.Ready(d)){
-                                bootPending=false;
-                                await Task.Run(()=>Fan.Start(plan.Cpu,plan.Gpu,false,plan.Weight));
-                                Fan.Update(d);
-                            }else if(bootClock.Elapsed.TotalSeconds>=30){
-                                bootPending=false;
-                                bootNotice=Locale.T("登录接管已跳过，请检查温度与驱动","Skipped sign-in control. Check sensors and drivers.");
-                            }
-                        }catch(Exception ex){
-                            bootPending=false;
-                            bootNotice=Locale.T("登录接管失败 · ","Sign-in control failed · ")+ex.Message;
-                        }
-                        if(bootNotice!=null)Alert(bootNotice);
-                    }
                     d["bootNotice"]=bootNotice;
                     d["sharing"]=sharing;
                     Share.Latest=sharing?new JavaScriptSerializer().Serialize(d):null;
@@ -107,7 +163,7 @@ partial class Backend:ApplicationContext {
                         fault=(string)d["fanError"];if(fault!=null)Alert(fault);
                     }
                     fanActive=(bool)d["fan"];
-                    tray.Text="Slate · "+((bool)d["fan"]?Locale.T("软件接管","Fan control on"):Locale.T("未接管","EC auto"))+(sharing?Locale.T(" · 共享中"," · Sharing"):"");
+                    tray.Text="Slate · "+((bool)d["fan"]?Locale.T("软件接管","Fan control on"):WantsFans?Locale.T("等待恢复","Pending"):Locale.T("未接管","EC auto"))+(sharing?Locale.T(" · 共享中"," · Sharing"):"");
                     Func<string,object> get=k=>d.ContainsKey(k)?d[k]:null;
                     history.Enqueue(new{tc=Math.Max(Convert.ToInt32(get("ct")),Convert.ToInt32(get("pkg"))),
                         tg=Math.Max(Convert.ToInt32(get("gt")),Convert.ToInt32(get("nvTemp"))),cr=get("cr"),gr=get("gr"),utc=d["utc"]});
@@ -129,7 +185,7 @@ partial class Backend:ApplicationContext {
 #endif
                     if(ready)Send(new{data=d,history=history.ToArray()});
                 }catch(Exception e){Machine.Try(Fan.Stop);Send(new{error=e.Message});}
-                finally{gate.Release();}
+                finally{FinishWork();}
                 await refresh.WaitAsync(1500);
             }
         }catch(Exception e){if(!smoke)MessageBox.Show(e.Message,"Slate");else Alert(e.ToString());Shutdown();}

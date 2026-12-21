@@ -38,8 +38,11 @@ sealed class LoginFans {
     }
     public void Save(){
         Validate();
+        Write(file,this);
+    }
+    internal static void Write(string file,object value){
         Directory.CreateDirectory(Path.GetDirectoryName(file));
-        string json=new JavaScriptSerializer().Serialize(this);
+        string json=new JavaScriptSerializer().Serialize(value);
         if(File.Exists(file)&&File.ReadAllText(file)==json)return;
         string temp=file+"."+Guid.NewGuid()+".tmp";
         try{

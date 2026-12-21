@@ -77,7 +77,7 @@ function metric(g){
 }
 function home(){
  return `${modesView()}<div class="grid">${metric(false)}${metric(true)}</div>
- <div class="grid three">${[["fan","e9ca",d.caps?(d.cpuWeight!=null?L("加权联动","Weighted"):L("独立控制","Independent")):d.fan?L("验证中","Verifying"):L("未接管","EC auto"),L("风扇控制","Fan control")],["display","e7f4",displays[d.display]||L("未知","Unknown"),L("显卡模式","GPU mode")],["battery","e850",fmt(d.battery,"%")+(d.charging?L(" · 充电中"," · Charging"):""),L("电池电量","Battery level")]].map(([k,i,v,l])=>`<button class="tile" onclick="show('${k}')">${ico(i)}<div><small>${l}</small><b>${v}</b></div><span class="muted" style="margin-left:auto">${ico("e76c")}</span></button>`).join("")}</div>
+ <div class="grid three">${[["fan","e9ca",d.caps?(d.cpuWeight!=null?L("加权联动","Weighted"):L("独立控制","Independent")):d.fan?L("验证中","Verifying"):d.fanPending?L("等待恢复","Pending"):L("未接管","EC auto"),L("风扇控制","Fan control")],["display","e7f4",displays[d.display]||L("未知","Unknown"),L("显卡模式","GPU mode")],["battery","e850",fmt(d.battery,"%")+(d.charging?L(" · 充电中"," · Charging"):""),L("电池电量","Battery level")]].map(([k,i,v,l])=>`<button class="tile" onclick="show('${k}')">${ico(i)}<div><small>${l}</small><b>${v}</b></div><span class="muted" style="margin-left:auto">${ico("e76c")}</span></button>`).join("")}</div>
  <div>${title(L("硬件信息","Hardware"),link(L("详细数据","Details"),"monitor"))}<section class="list">${row(L("设备型号","Model"),esc(d.brand+" "+d.model)+"　·　BIOS "+esc(d.bios),"e770")}${row(L("处理器","Processor"),esc(d.cpu)+`　·　${d.cores} ${L("核","cores")} ${d.threads} ${L("线程","threads")}`,"e950")}${row(L("显示适配器","Graphics"),esc(d.video.join("　/　")),"e7f4")}${row(L("内存","Memory"),esc(d.ram.join("　+　")),"e964")}${row(L("存储","Storage"),esc(d.disks.join("　/　")),"eda2")}</section></div>`
 }
 function liveRows(){
@@ -178,7 +178,7 @@ chrome.webview.addEventListener("message",({data:m})=>{
  if(m.startup!=null){syncStartup(m.startup,m.message);return}
  if(m.ec){ecRead={data:m.ec,time:new Date().toLocaleTimeString()};update();return}
  if(m.ok||m.error)return toast(m.ok||m.error)
- let first=!d.utc;d=m.data;hist=m.history.map(x=>({...x,tc:x.tc||null,tg:x.tg||null}));if(first&&d.fan)decodeLanes()
+ let first=!d.utc;d=m.data;hist=m.history.map(x=>({...x,tc:x.tc||null,tg:x.tg||null}));if(first&&(d.fan||d.fanPending))decodeLanes()
  if(first)show(page);else update()
  if(first&&d.admin&&d.known&&((cfg.bootFans&&!cfg.offeredLoginFans)||!cfg.checkedTray071)){
   const fresh=cfg.bootFans&&!cfg.offeredLoginFans

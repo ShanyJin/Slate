@@ -1,6 +1,6 @@
 # Slate
 
-[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.2.md)
+[简体中文](README.md) · **English** · [Release notes](RELEASE-v0.7.3.md)
 
 Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures and fan speeds, edit two fan curves, save CPU power profiles, and share live readings with local tools over a read-only MCP interface.
 
@@ -8,7 +8,7 @@ Slate is a Windows 11 control center for the COLORFUL G15 24. Track temperatures
 
 ![Slate overview in English](docs/images/overview-en.png)
 
-**Version 0.7.2 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
+**Version 0.7.3 · Experimental hardware controls.** Hardware writes are restricted to the supported model and firmware below. Other machines may show monitoring data. EC fan control, CPU limits, operating modes and GPU switching remain unavailable on unmatched devices.
 
 ## Compatibility
 
@@ -28,7 +28,7 @@ The [COLORFUL product page](https://www.colorful.com.cn/home/product?id=2387bc1a
 2. Install .NET Framework 4.8 and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Direct EC and Intel register access also requires [PawnIO](https://pawnio.eu/).
 3. Run **Slate.exe** and approve the administrator prompt. The application is unsigned. Run only builds you trust. Slate.Read.exe is a separate optional client.
 4. The default language is Simplified Chinese. Open **设置 → 语言 / Language → English**. Slate remembers your choice locally and updates the dashboard, dialogs and tray menu. Profile names stay unchanged. Windows and drivers may use the system language.
-5. Verify the model, temperatures and fan RPM. Manual launch leaves the fans with the EC. Sharing starts off.
+5. Verify the model, temperatures and fan RPM. The first manual launch leaves the fans with the EC. Sharing starts off.
 
 ### Tray and confirmations
 
@@ -52,7 +52,9 @@ The mode dialog shows the current mode, fan control and CPU limits. Take as long
 
 Choose **Settings → Launch at sign-in** and select **Open dashboard** or **Tray only**. The first manual launch on supported hardware offers tray startup. Confirm to register the Windows task. Startup occurs about ten seconds after sign-in. Confirm the task update on upgrade. Settings lets you restore the tray icon or open Windows taskbar settings. In tray mode, double-click the icon or launch Slate.exe again. Startup does not apply CPU profiles or enable sharing.
 
-**Fan control at sign-in is on by default** and requires launch at sign-in. Select the built-in curves or a saved independent or weighted profile. Deleting the selected profile or changing both channels to EC auto disables this option. Starting on battery skips control for that session, even if you plug in later.
+**Fan control at sign-in is on by default** and requires launch at sign-in. Select the built-in curves or a saved independent or weighted profile. Deleting the selected profile or changing both channels to EC auto disables this option. A new startup profile applies at the next sign-in.
+
+**Sleep and resume**　Slate saves applied fan settings and the operating mode. It attempts to release the fans to the EC before sleep. On wake or relaunch it resumes fan control once AC power, sensors and drivers are ready. Switch off pending control or choose **Stop control and return fans to EC** in the tray to cancel automatic recovery across restarts. Enable control again or reselect a sign-in profile to resume.
 
 You can keep the OEM Control Center installed. When it is running, Slate checks both the registry and firmware for inactive OEM fan control. Unknown or conflicting states block or stop takeover. Avoid concurrent mode changes or fan control from multiple apps.
 
@@ -71,7 +73,7 @@ PL1 sets sustained power and PL2 sets short bursts. Use the sliders or enter wat
 - **Save profile** only stores a local copy. Older profiles retain the name and CPU values.
 - **Apply to CPU** requires confirmation. Slate reads the result back. Firmware and Intel DTT can still affect actual power.
 - **Restore** uses the baseline recorded before the current adjustments while the mode and limits still match. Apply is disabled when the values already match live readings.
-- **Switching modes in Slate** keeps the active fan policy. Slate briefly restores the previous CPU baseline, reads the new mode limits and tries to reapply the active pair. Restore then uses the new baseline. Check readings if firmware locks the limits, lowers the ceiling or changes the result. External mode switches do not run this procedure.
+- **Switching modes in Slate** keeps the active fan policy. Slate briefly restores the previous CPU baseline, reads the new mode limits and tries to reapply the active pair. Restore then uses the new baseline. Check readings if firmware locks the limits, lowers the ceiling or changes the result. While control is enabled, Slate can revert external mode changes to the saved mode.
 - **Exiting from the tray** attempts restoration while on AC. Other utilities, external changes and forced termination can invalidate the saved baseline.
 
 If old 20 / 30 W values persist after upgrading, exit the old backend, restart Windows, reconnect AC and check for other utilities applying limits at startup. Slider maxima are not factory defaults. GPU power is monitored only.
@@ -108,7 +110,7 @@ Use Windows 11 x64, PowerShell 7 and the 64-bit C# compiler included with .NET F
 ./tests/run.ps1 -UI
 ```
 
-Output goes to `Slate-v0.7.2`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
+Output goes to `Slate-v0.7.3`. Tests additionally require Node.js 18+ and Python 3.10+. UI tests require an interactive Windows desktop with WebView2. They capture screenshots and logs without testing real hardware writes.
 
 ## Contributing
 

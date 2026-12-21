@@ -104,9 +104,18 @@ static partial class Machine {
         Require(mode>=0&&mode<=2,Locale.T("无法确认运行模式","Cannot verify operating mode"));
         return mode;
     }
-    public static void Mode(int n){
+    public static bool PlanMatches(int mode){return Active()==new Guid(schemes[mode]);}
+    public static void Mode(int n,bool restore=false){
         Require(Known&&n>=0&&n<3&&AC,Locale.T("仅支持适配机型接入电源时切换","Switching requires AC power and supported hardware"));
         var old=Active();var id=new Guid(schemes[n]); int prev=CurrentMode();
+        if(restore&&n==prev){
+            if(old!=id){
+                Require(PowerSetActiveScheme(IntPtr.Zero,ref id)==0,Locale.T("无法恢复电源方案","Cannot restore power plan"));
+                try{Require(Active()==id,Locale.T("电源方案回读不一致","Power plan verification failed"));}
+                catch{PowerSetActiveScheme(IntPtr.Zero,ref old);throw;}
+            }
+            return;
+        }
         Require(n!=prev,Locale.T("已在此档位","Mode already active"));
         var limits=Power.BeforeMode(prev);
         bool switched=false;
